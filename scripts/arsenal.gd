@@ -1,6 +1,8 @@
 class_name JohnArsenal
 extends RefCounted
 
+const PHYSGUN_INDEX := 10
+
 # Arbitrary gameplay values, unrelated to real weapon construction.
 const ITEMS = [
  {"id":"pistol","name":"Пистолет","capacity":12,"damage":46.0,"interval":0.23,"reload":1.25,"automatic":false,"pellets":1,"spread":0.0,"position":Vector3(0.23,-0.25,-0.48),"muzzle":Vector3(0,0.10,-0.225),"recoil":0.16},
@@ -12,7 +14,8 @@ const ITEMS = [
  {"id":"scalpel","name":"Скальпель","kind":"melee","capacity":0,"damage":7.0,"range":1.15,"interval":0.32,"reload":1.0,"automatic":true,"pellets":0,"spread":0.0,"position":Vector3(0.23,-0.24,-0.40),"muzzle":Vector3.ZERO,"recoil":0.0},
  {"id":"kitchen_knife","name":"Кухонный нож","kind":"melee","capacity":0,"damage":18.0,"range":1.55,"interval":0.44,"reload":1.0,"automatic":true,"pellets":0,"spread":0.0,"position":Vector3(0.23,-0.24,-0.43),"muzzle":Vector3.ZERO,"recoil":0.0},
  {"id":"molotov","name":"Коктейль Молотова","kind":"throw","capacity":1,"damage":0.0,"interval":0.8,"reload":1.4,"automatic":false,"pellets":0,"spread":0.0,"position":Vector3(0.24,-0.24,-0.45),"muzzle":Vector3.ZERO,"recoil":0.10},
- {"id":"throwing_knife","name":"Метательный нож","kind":"melee","capacity":4,"damage":24.0,"range":1.5,"interval":0.55,"reload":1.3,"automatic":true,"pellets":0,"spread":0.0,"position":Vector3(0.24,-0.24,-0.43),"muzzle":Vector3.ZERO,"recoil":0.0}
+ {"id":"throwing_knife","name":"Метательный нож","kind":"melee","capacity":4,"damage":24.0,"range":1.5,"interval":0.55,"reload":1.3,"automatic":true,"pellets":0,"spread":0.0,"position":Vector3(0.24,-0.24,-0.43),"muzzle":Vector3.ZERO,"recoil":0.0},
+ {"id":"physgun","name":"Физик-ган","kind":"physgun","capacity":0,"interval":0.0,"reload":0.0,"automatic":false,"pellets":0,"position":Vector3(0.23,-0.25,-0.48),"muzzle":Vector3(0,0.12,-0.405),"recoil":0.0}
 ]
 
 const IMPACTS = {

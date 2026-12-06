@@ -72,3 +72,10 @@ Quaternius, Universal Animation Library 1 and 2 (Standard), CC0 1.0.
 models/zombie.glb combines the mannequin, Walk_Loop, Jog_Fwd_Loop and Death01 from UAL1 with Zombie_Idle_Loop, Zombie_Walk_Fwd_Loop and Zombie_Scratch from UAL2. Rebuilt by tools/combine_zombie_clips.py from the original Standard archives mirrored in MightyBubble/Ludots-Assets.
 
 Walk_Loop and Jog_Fwd_Loop are also sampled by tools/bake_john_gait.gd into rotation targets for the original John character.
+
+## Physgun model
+
+**Lightning Gun** by **Quaternius**, CC0 1.0 Universal.
+[Model page](https://poly.pizza/m/Nl8qWErOw2) · [Creator's pack](https://quaternius.com/packs/scifigun.html)
+· [Source GLB](https://static.poly.pizza/8a1950c4-4bda-46ae-a9e3-baacddca5d59.glb).
+The imported model was resized and given a softly emissive barrel.

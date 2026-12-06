@@ -93,8 +93,14 @@ var sandbox: JohnSandboxPanel
 const SIMULATION_SPEEDS := [1.0,0.5,0.25]
 var simulation_speed := 0
 var props: Array[JohnSandboxProp] = []
+const PHYSGUN_RANGE := 12.0
+const PHYSGUN_FROZEN := &"physgun_frozen"
 var held_body: RigidBody3D
 var held_local := Vector3.ZERO
+var physgun_distance := 2.4
+var physgun_beam: MeshInstance3D
+var physgun_near_button: Button
+var physgun_far_button: Button
 var jump_requested := false
 var action_row: PanelContainer
 var avatar: JohnPlayerAvatar
@@ -158,6 +164,7 @@ func _make_front_menu() -> void:
  _hook_audio_buttons(front_menu)
 
 func _show_front() -> void:
+ if _physgun_equipped(): _release_grab()
  Engine.time_scale = 1.0
  _set_menu("")
  _unlock()
@@ -344,6 +351,10 @@ func _make_player() -> void:
  combat_effects = JohnCombatEffects.new()
  combat_effects.mobile = mobile
  add_child(combat_effects)
+ physgun_beam = JohnArt.cylinder(self,0.014,1.0,Vector3.ZERO,Color("79f6ff"))
+ physgun_beam.material_override = JohnArt.mat(Color("79f6ff"),0.0,true)
+ physgun_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ physgun_beam.hide()
  _equip_weapon(0)
  avatar = JohnPlayerAvatar.new()
  add_child(avatar)
@@ -358,7 +369,9 @@ func _equip_weapon(index: int) -> void:
  melee_elapsed = -1.0
  stored_ammo[weapon_index] = magazine
  var next := JohnArsenal.valid_index(index)
- if next!=weapon_index: last_weapon_index = weapon_index
+ if next!=weapon_index:
+  if _physgun_equipped() or next==JohnArsenal.PHYSGUN_INDEX: _release_grab()
+  last_weapon_index = weapon_index
  weapon_index = next
  var item: Dictionary = JohnArsenal.ITEMS[weapon_index]
  magazine = stored_ammo[weapon_index]
@@ -378,6 +391,9 @@ func _equip_weapon(index: int) -> void:
  reload_serial += 1
  if is_instance_valid(audio): audio.play_at("equip",camera.global_position,0.7,"equip",0.16)
  if is_instance_valid(avatar): avatar.equip(item.id)
+ if _physgun_equipped():
+  _toast(_physgun_controls(),8)
+  return
  _toast(("%s · ЛКМ — взмах · ПКМ — укол"+ (" · G — метнуть" if item.id=="throwing_knife" else "")) % item.name if JohnArsenal.mode(weapon_index)=="melee" else "%s · колесо / список — оружие · ЛКМ — действие" % item.name)
 
 func _panel(parent: Control) -> PanelContainer:
@@ -418,7 +434,7 @@ func _make_ui() -> void:
  weapon_picker = OptionButton.new()
  weapon_picker.custom_minimum_size = Vector2(195,42)
  for i in JohnArsenal.ITEMS.size():
-  weapon_picker.add_item("%d · %s" % [i+1,JohnArsenal.ITEMS[i].name])
+  weapon_picker.add_item("%s · %s" % ["P" if i==JohnArsenal.PHYSGUN_INDEX else str((i+1)%10),JohnArsenal.ITEMS[i].name])
  weapon_picker.item_selected.connect(_equip_weapon)
  row.add_child(weapon_picker)
  weapon_picker.visible = not mobile
@@ -456,7 +472,7 @@ func _make_ui() -> void:
  status = JohnScanner.label("",15,Color("96b0b5"))
  status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  description.add_child(status)
- description.add_child(JohnScanner.label("WASD — идти · ЛКМ — огонь · ПКМ — прицел · 1–0 / колесо — оружие · R — перезарядка · X — рентген",12,Color("6b929c")))
+ description.add_child(JohnScanner.label("WASD — идти · ЛКМ — огонь · ПКМ — прицел · 1–0 / колесо — оружие · R — перезарядка · P — физик-ган · X — рентген",12,Color("6b929c")))
  ammo_label = JohnScanner.label("12 / ∞",21,GOLD)
  b_row.add_child(ammo_label)
  crosshair = JohnScanner.label("+",30,Color("b1e7d9"))
@@ -531,11 +547,17 @@ func _make_ui() -> void:
  var reload := JohnScanner.button("R · ПЕРЕЗАРЯДКА",_reload)
  reload.name = "Reload"
  touch_ui.add_child(reload)
+ physgun_near_button = JohnScanner.button("Ближе",_change_physgun_distance.bind(-0.65))
+ physgun_far_button = JohnScanner.button("Дальше",_change_physgun_distance.bind(0.65))
+ for button in [physgun_near_button,physgun_far_button]:
+  touch_ui.add_child(button)
+  button.hide()
  var scan_button := JohnScanner.button("РЕНТГЕН",_toggle_xray)
  scan_button.name = "XRay"
  touch_ui.add_child(scan_button)
  var grab_button := JohnScanner.button("ВЗЯТЬ / ОТПУСТИТЬ",func():
-  if JohnArsenal.ITEMS[weapon_index].id=="throwing_knife" and not is_instance_valid(held_body): _throw_knife()
+  if _physgun_equipped(): _throw_held()
+  elif JohnArsenal.ITEMS[weapon_index].id=="throwing_knife" and not is_instance_valid(held_body): _throw_knife()
   else: _toggle_grab())
  grab_button.name = "Grab"
  touch_ui.add_child(grab_button)
@@ -558,11 +580,13 @@ func _make_ui() -> void:
  help = AcceptDialog.new()
  help.theme = ui.theme
  help.title = "Experiment John · Управление"
- help.about_to_popup.connect(_reset_touches)
+ help.about_to_popup.connect(func():
+  _reset_touches()
+  if _physgun_equipped(): _release_grab())
  help.dialog_text = "ТЫ В КОМНАТЕ НАБЛЮДЕНИЙ\n\nWASD — ходьба, Shift — быстрее, C — присесть.\nНажми по комнате, чтобы включить обзор мышью.\nЛКМ — действие оружия. R — перезарядка.\nПКМ — прицел; Z / колесо в оптике — 4× / 8×.\nE или кнопка + John — создать нового John, до 8 тел.\nПри взгляде на свободный пол John появится в точке прицела.\n\nTab — сканер выбранного John.\nНаведи прицел на другого John, чтобы выбрать его.\nВ сканере также есть список всех John и кнопка восстановления.\nВыбери орган на схеме или в списке: справа появится описание.\nX — включить рентген тела в комнате.\nEsc — закрыть сканер / освободить мышь.\n\nНа телефоне: левый круг — ходьба, правая часть экрана —\nобзор, кнопки — огонь, перезарядка и рентген.\n\nПопадания, потеря крови и повреждения органов\nизменяют состояние. Тело может потерять опору и упасть.\nВосстановление возвращает выбранного John в исходное состояние."
  ui.add_child(help)
  help.dialog_text += "\n\nОРУЖИЕ\n1 — пистолет, 2 — АК-44, 3 — дробовик, 4 — граната.\nКолесо мыши и список сверху также переключают оружие.\nАК-44 стреляет при удержании ЛКМ. Дробовик даёт дробь.\nДля гранаты выбери слот 4 и нажми огонь; взрыв через 2,4 с.\nR пополняет магазин или выдаёт следующую гранату."
- help.dialog_text += "\n\nПОЛИГОН\nB — выбор карты, создание предметов и сбросы с высоты.\nF — схватить / отпустить; G или огонь — бросить.\nПробел — прыгнуть. У вертикальной лестницы W / S — вверх / вниз.\nСмена карты очищает текущую сцену."
+ help.dialog_text += "\n\nПОЛИГОН\nB — выбор карты, создание предметов и сбросы с высоты.\nF — схватить / отпустить; G или огонь — бросить.\nПробел — прыгнуть. У вертикальной лестницы W / S — вверх / вниз.\nСмена карты очищает текущую сцену.\n\nФИЗИК-ГАН [P]\nЛКМ — поднять / отпустить. G — бросить. Колесо — расстояние.\nПКМ — закрепить в воздухе или освободить закреплённый объект."
  help.dialog_text += "\n\nИГРОК\nV или кнопка «Вид» — первое / третье лицо.\nКнопка «Игрок» показывает собственные органы и состояние.\nПадения, тяжёлые предметы и взрывы повреждают игрока.\nH / «Восстановить игрока» — здоровье и возврат на землю."
  help.dialog_text += "\n\nВЗРЫВЫ\nВолна и осколки учитываются отдельно в сканере.\nОсколки оставляют углубления; стены и предметы их останавливают.\nНа коже остаются следы взрывного воздействия.\n\nМодели пистолета, автомата и дробовика: Quaternius,\nUltimate Guns Pack · CC0 · quaternius.com"
  get_viewport().size_changed.connect(_layout)
@@ -607,12 +631,21 @@ func _layout() -> void:
  scope_zoom_button.size = Vector2(156,62)
  touch_ui.get_node("Reload").position = Vector2(sz.x-230,sz.y-151)
  touch_ui.get_node("Reload").size = Vector2(210,54)
+ physgun_near_button.position = Vector2(sz.x-230,sz.y-151)
+ physgun_far_button.position = Vector2(sz.x-122,sz.y-151)
+ physgun_near_button.size = Vector2(102,54)
+ physgun_far_button.size = Vector2(102,54)
  touch_ui.get_node("XRay").position = Vector2(sz.x-355,sz.y-250)
  touch_ui.get_node("XRay").size = Vector2(152,60)
  touch_ui.get_node("Grab").position = Vector2(sz.x-395,sz.y-330)
  touch_ui.get_node("Grab").size = Vector2(208,64)
  touch_ui.get_node("Jump").position = Vector2(66+joystick_side,sz.y-208)
  touch_ui.get_node("Jump").size = Vector2(156,66)
+
+func _track_zombie_subject(john: JohnSubject) -> void:
+ john.blood_event.connect(_blood_effect)
+ john.drip_event.connect(_blood_pool)
+ audio.track(john)
 
 func spawn_john(at_aim := true) -> JohnSubject:
  if subjects.size() >= MAX_SUBJECTS:
@@ -648,6 +681,13 @@ func spawn_john(at_aim := true) -> JohnSubject:
  _toast("John #%d создан · Tab — состояние и органы" % john.number)
  return john
 
+func _inspectable_subjects() -> Array[JohnSubject]:
+ var actors: Array[JohnSubject] = subjects.duplicate()
+ if is_instance_valid(zombie_arena):
+  for enemy in zombie_arena.enemies:
+   if is_instance_valid(enemy) and not enemy.is_queued_for_deletion(): actors.append(enemy.john_body)
+ return actors
+
 func _select_subject(john: JohnSubject) -> void:
  if selected == john:
   return
@@ -656,12 +696,13 @@ func _select_subject(john: JohnSubject) -> void:
  selected = john
  if scanner.visible and not player_scan:
   selected.set_scan(scanner.xray_toggle.button_pressed)
- scanner.set_subjects(subjects,selected)
+ scanner.set_subjects(_inspectable_subjects(),selected)
 
 func _select_index(index: int) -> void:
  if player_scan: return
- if index >= 0 and index<subjects.size():
-  _select_subject(subjects[index])
+ var actors := _inspectable_subjects()
+ if index >= 0 and index<actors.size():
+  _select_subject(actors[index])
 
 func _toggle_scanner(value: Variant = null) -> void:
  var show := not scanner.visible if value==null else bool(value)
@@ -669,9 +710,12 @@ func _toggle_scanner(value: Variant = null) -> void:
   _set_menu("")
   return
  player_scan = false
- if show and not is_instance_valid(selected):
-  _toast("Создай John или выбери его прицелом, затем открой сканер")
-  return
+ if not is_instance_valid(selected):
+  var actors := _inspectable_subjects()
+  if actors.is_empty():
+   _toast("Нет персонажей для сканирования")
+   return
+  _select_subject(actors[0])
  _set_menu("scanner" if show else "")
 
 func _toggle_sandbox() -> void:
@@ -694,7 +738,7 @@ func _set_menu(kind: String) -> void:
  avatar.body.set_scan(scanner.visible and player_scan and scanner.xray_toggle.button_pressed)
  avatar.body.visible = not (scanner.visible and player_scan)
  if scanner.visible:
-  scanner.set_subjects([avatar.body],avatar.body) if player_scan else scanner.set_subjects(subjects,selected)
+  scanner.set_subjects([avatar.body],avatar.body) if player_scan else scanner.set_subjects(_inspectable_subjects(),selected)
  else: player_scan = false
  if menu_open:
   _release_grab()
@@ -717,7 +761,7 @@ func _toggle_player_view() -> void:
  _toast("Вид от третьего лица" if camera_third else "Вид от первого лица")
 
 func _show_view_weapon() -> bool:
- return not menu_open and not is_instance_valid(held_body) and not avatar.knocked_down
+ return not menu_open and (_physgun_equipped() or not is_instance_valid(held_body)) and not avatar.knocked_down
 
 func _restore_player() -> void:
  if is_instance_valid(zombie_arena):
@@ -811,6 +855,7 @@ func _switch_map(index: int,populate := true) -> void:
   zombie_arena = ZombieArena.new()
   zombie_arena.target = player
   zombie_arena.avatar = avatar
+  zombie_arena.enemy_spawned.connect(_track_zombie_subject)
   world_root = zombie_arena
   add_child(world_root)
   spawn_sites.assign(JohnMapCatalog.sites(index))
@@ -910,7 +955,7 @@ func _restore_subjects() -> void:
  _release_grab()
  for john in subjects: john.reset_condition()
  _clear_effects()
- if is_instance_valid(selected): scanner.set_subjects(subjects,selected)
+ if is_instance_valid(selected): scanner.set_subjects(_inspectable_subjects(),selected)
  sandbox.feedback.text = "Все John восстановлены. Предметы и карта сохранены."
  _toast("John восстановлены",2.0)
 
@@ -1032,53 +1077,127 @@ func _travel(high: bool) -> void:
   _update_player_camera(1.0)
  if is_instance_valid(sandbox): _set_menu("")
 
+func _physgun_equipped() -> bool:
+ return weapon_index==JohnArsenal.PHYSGUN_INDEX
+
+func _physgun_controls() -> String:
+ if mobile: return "Поднять / отпустить · закрепить / освободить · бросить"
+ return "ЛКМ — поднять / отпустить · ПКМ — закрепить / освободить · G — бросить · колесо — расстояние"
+
+func _physgun_target() -> Dictionary:
+ var start := camera.global_position
+ var query := PhysicsRayQueryParameters3D.create(start,start-camera.global_basis.z*PHYSGUN_RANGE,19 | Zombie.DAMAGE_LAYERS)
+ var hit := get_world_3d().direct_space_state.intersect_ray(query)
+ if not hit.is_empty() and hit.collider is RigidBody3D:
+  var target: RigidBody3D = hit.collider
+  var john := target.get_parent() as JohnSubject
+  var animated_zombie := john!=null and john.is_zombie_body and not john.ragdoll
+  if not target.is_queued_for_deletion() and (not target.freeze or target.has_meta(PHYSGUN_FROZEN) or animated_zombie): return hit
+ return {}
+
+func _change_physgun_distance(delta: float) -> void:
+ if not _physgun_equipped() or menu_open or not is_instance_valid(held_body): return
+ var min_distance := 4.5 if camera_third else 1.65
+ physgun_distance = clampf(physgun_distance+delta,min_distance,PHYSGUN_RANGE)
+
+func _toggle_physgun_freeze() -> void:
+ if menu_open or avatar.knocked_down: return
+ if is_instance_valid(held_body):
+  held_body.linear_velocity = Vector3.ZERO
+  held_body.angular_velocity = Vector3.ZERO
+  held_body.set_meta(PHYSGUN_FROZEN,true)
+  held_body.freeze = true
+  _release_grab()
+  _toast("Объект закреплён · наведи на него, чтобы освободить")
+  return
+ var hit := _physgun_target()
+ if hit.is_empty() or not hit.collider.freeze: return
+ var body: RigidBody3D = hit.collider
+ body.remove_meta(PHYSGUN_FROZEN)
+ body.freeze = false
+ body.sleeping = false
+ _toast("Объект освобождён")
+
+func _update_physgun_beam() -> void:
+ if not _physgun_equipped() or not is_instance_valid(held_body) or menu_open or avatar.knocked_down:
+  physgun_beam.hide()
+  return
+ var start := avatar.carried_weapon.to_global(JohnArsenal.ITEMS[weapon_index].muzzle)
+ var end := held_body.to_global(held_local)
+ var beam := end-start
+ if beam.length_squared()<0.0001:
+  physgun_beam.hide()
+  return
+ var beam_basis := Basis(Quaternion(Vector3.UP,beam.normalized()))
+ physgun_beam.global_transform = Transform3D(beam_basis.scaled_local(Vector3(1,beam.length(),1)),(start+end)*0.5)
+ physgun_beam.show()
+
 func _toggle_grab() -> void:
  if menu_open or avatar.knocked_down: return
  if is_instance_valid(held_body):
   _release_grab()
   return
- var hit := _ray()
- if hit.is_empty() or not hit.collider is RigidBody3D or camera.global_position.distance_to(hit.position)>4.5:
-  _toast("Подойди ближе и наведи на предмет или John")
+ var physgun := _physgun_equipped()
+ var hit := _physgun_target() if physgun else _ray()
+ if hit.is_empty() or not hit.collider is RigidBody3D or (not physgun and (hit.collider.freeze or camera.global_position.distance_to(hit.position)>4.5)):
+  _toast("Наведи на предмет или John в пределах 12 м" if physgun else "Подойди ближе и наведи на предмет или John")
   return
  _set_aim(false)
  if is_instance_valid(audio): audio.play_at("grab",hit.position,0.85,"grab",0.15)
  held_body = hit.collider
  held_local = held_body.to_local(hit.position)
+ if physgun:
+  if held_body.has_meta(PHYSGUN_FROZEN):
+   held_body.remove_meta(PHYSGUN_FROZEN)
+   held_body.freeze = false
+  physgun_distance = clampf(camera.global_position.distance_to(hit.position),4.5 if camera_third else 1.65,PHYSGUN_RANGE)
  held_body.sleeping = false
  if held_body.has_meta("john"):
   var john: JohnSubject = held_body.get_meta("john")
   _select_subject(john)
   john.enable_ragdoll()
- _toast("Физический захват · F — отпустить · G / огонь — бросить",8)
+ _toast(_physgun_controls() if physgun else "Физический захват · F — отпустить · G / огонь — бросить",8)
 
 func _release_grab() -> void:
  if is_instance_valid(held_body) and is_instance_valid(audio): audio.play_at("grab",held_body.global_position,0.45,"release",0.15)
  held_body = null
+ if is_instance_valid(physgun_beam): physgun_beam.hide()
 
 func _throw_held() -> void:
  if not is_instance_valid(held_body):
   if JohnArsenal.ITEMS[weapon_index].id=="throwing_knife": _throw_knife()
   return
  if is_instance_valid(audio): audio.play_at("throw",held_body.global_position,1.0,"throw",0.15)
- held_body.apply_central_impulse((-camera.global_basis.z*5.5+Vector3.UP*1.1)*held_body.mass)
+ var launch_velocity := -camera.global_basis.z*5.5+Vector3.UP*1.1
+ var john := held_body.get_parent() as JohnSubject if _physgun_equipped() else null
+ if john:
+  for part: RigidBody3D in john.bodies.values():
+   if not part.freeze and part.collision_layer!=0: part.apply_central_impulse(launch_velocity*part.mass)
+ else: held_body.apply_central_impulse(launch_velocity*held_body.mass)
  _release_grab()
- _toast("Брошено · F — взять снова")
+ _toast("Брошено" if _physgun_equipped() else "Брошено · F — взять снова")
 
 func _drive_grab(_dt: float) -> void:
  if not is_instance_valid(held_body): return
- var target := camera.global_position-camera.global_basis.z*2.4
+ var distance := maxf(physgun_distance,4.5) if camera_third else physgun_distance
+ var target := camera.global_position-camera.global_basis.z*(distance if _physgun_equipped() else 2.4)
  var query := PhysicsRayQueryParameters3D.create(camera.global_position,target,1)
  var obstacle := get_world_3d().direct_space_state.intersect_ray(query)
  if not obstacle.is_empty(): target = obstacle.position+obstacle.normal*0.4
  var anchor := held_body.global_transform*held_local
- if anchor.distance_to(camera.global_position)>7:
+ if anchor.distance_to(camera.global_position)>(PHYSGUN_RANGE+3.0 if _physgun_equipped() else 7.0):
   _release_grab()
   return
  var offset := anchor-held_body.global_position
  var velocity := held_body.linear_velocity+held_body.angular_velocity.cross(offset)
- var force := (((target-anchor)*38-velocity*10+Vector3.UP*9.8)*held_body.mass).limit_length(held_body.mass*60)
- held_body.apply_force(force,offset)
+ var acceleration := ((target-anchor)*38-velocity*10+Vector3.UP*9.8).limit_length(60)
+ var john := held_body.get_parent() as JohnSubject if _physgun_equipped() else null
+ if john:
+  # Carry the ragdoll's weight across its connected bodies while steering by the hit point.
+  for part: RigidBody3D in john.bodies.values():
+   if part.freeze or part.collision_layer==0: continue
+   part.apply_force(acceleration*part.mass,offset.limit_length(0.18) if part==held_body else Vector3.ZERO)
+ else: held_body.apply_force(acceleration*held_body.mass,offset)
 
 func _toggle_xray() -> void:
  if is_instance_valid(selected):
@@ -1090,7 +1209,7 @@ func _restore_selected() -> void:
  if player_scan:
   _restore_player()
   return
- if is_instance_valid(selected):
+ if is_instance_valid(selected) and not selected.is_zombie_body:
   selected.reset_condition()
   scanner.refresh()
   _toast("John #%d восстановлен" % selected.number)
@@ -1182,7 +1301,7 @@ func _unlock() -> void:
 func _ray(direction := Vector3.ZERO) -> Dictionary:
  var start := camera.global_position
  var forward: Vector3 = -camera.global_basis.z if direction == Vector3.ZERO else direction.normalized()
- var query := PhysicsRayQueryParameters3D.create(start,start+forward*65,19)
+ var query := PhysicsRayQueryParameters3D.create(start,start+forward*65,19 | Zombie.DAMAGE_LAYERS)
  return get_world_3d().direct_space_state.intersect_ray(query)
 
 func _clear_recoil() -> void:
@@ -1233,6 +1352,9 @@ func _apply_firearm_impacts(item: Dictionary) -> void:
 func _shoot() -> void:
  if menu_open or avatar.knocked_down or cooldown>0 or reload_time>0:
   return
+ if _physgun_equipped():
+  _toggle_grab()
+  return
  if is_instance_valid(held_body):
   _throw_held()
   return
@@ -1275,19 +1397,11 @@ func _cast_shot(direction: Vector3,damage: float,max_range := 65.0,batch := fals
  var destination := camera.global_position+direction*max_range
  var exclusions: Array[RID] = []
  for attempt in 16:
-  var query := PhysicsRayQueryParameters3D.create(camera.global_position,destination,19 | Zombie.HITBOX_LAYER)
+  var query := PhysicsRayQueryParameters3D.create(camera.global_position,destination,19 | Zombie.DAMAGE_LAYERS)
   query.exclude = exclusions
   var hit := get_world_3d().direct_space_state.intersect_ray(query)
   if hit.is_empty(): return destination
   var collider: Object = hit.collider
-  if collider.has_meta("zombie"):
-   var zombie: Zombie = collider.get_meta("zombie")
-   var wound := zombie.bullet_hit(collider.get_meta("part"),hit.position,direction,damage,profile)
-   if wound.is_empty():
-    exclusions.append(collider.get_rid())
-    continue
-   if is_instance_valid(audio): audio.play_at("hit_body",wound.point,0.8,"zombie_hit",0.07)
-   return wound.point
   if collider.has_meta("john"):
    var john: JohnSubject = collider.get_meta("john")
    var part: String = collider.get_meta("part")
@@ -1307,7 +1421,7 @@ func _cast_shot(direction: Vector3,damage: float,max_range := 65.0,batch := fals
     regional.count += 1
     regional.point = Vector3(regional.point).lerp(skin_hit.point,1.0/float(regional.count))
     shot_impacts[key].count += 1
-   _toast("John #%d · %s" % [john.number,", ".join(organs) if not organs.is_empty() else JohnSubject.region_name(part)])
+   _toast("%s · %s" % [john.display_name(),", ".join(organs) if not organs.is_empty() else JohnSubject.region_name(part)])
    return skin_hit.point
   var material := "stone"
   if collider.has_meta("sandbox_prop"):
@@ -1333,7 +1447,9 @@ func _cycle_scope() -> void:
  if is_instance_valid(audio): audio.play_ui()
 
 func _secondary_action() -> void:
- if JohnArsenal.mode(weapon_index)=="melee":
+ if _physgun_equipped():
+  _toggle_physgun_freeze()
+ elif JohnArsenal.mode(weapon_index)=="melee":
   if not menu_open and not avatar.knocked_down and cooldown<=0 and reload_time<=0 and not is_instance_valid(held_body): _start_melee(true)
  else: _set_aim(not aim_requested)
 
@@ -1396,10 +1512,6 @@ func _melee_contact() -> bool:
   john.receive_cut(collider.get_meta("part"),best.position,best.direction,float(item.damage),depth,stroke,melee_stab,profile,best.skin_hit)
   _select_subject(john)
   melee_hits += 1
- elif collider.has_meta("zombie"):
-  var zombie: Zombie = collider.get_meta("zombie")
-  zombie.blade_hit(collider.get_meta("part"),best.position,best.direction,float(item.damage),stroke,melee_stab,profile)
-  melee_hits += 1
  elif collider is RigidBody3D:
   collider.apply_impulse(best.direction*float(profile.push),best.position-collider.global_position)
  if is_instance_valid(audio): audio.play_at("blade_hit",best.position,0.65,"blade_hit",0.08)
@@ -1409,7 +1521,7 @@ func _blade_ray(origin: Vector3,direction: Vector3,reach: float) -> Dictionary:
  var end := origin+direction*reach
  var excluded: Array[RID] = []
  for attempt in 8:
-  var query := PhysicsRayQueryParameters3D.create(origin,end,19 | Zombie.HITBOX_LAYER)
+  var query := PhysicsRayQueryParameters3D.create(origin,end,19 | Zombie.DAMAGE_LAYERS)
   query.exclude = excluded
   var hit := get_world_3d().direct_space_state.intersect_ray(query)
   if hit.is_empty() or not hit.collider.has_meta("john"): return hit
@@ -1464,10 +1576,6 @@ func _thrown_contact(projectile: JohnThrownWeapon,hit: Dictionary) -> void:
   john.receive_cut(part,hit.position,direction,32.0*speed_scale,float(profile.reach),Vector3.ZERO,true,profile,hit.get("skin_hit",{}))
   _select_subject(john)
   throw_hits += 1
- elif collider.has_meta("zombie"):
-  var zombie: Zombie = collider.get_meta("zombie")
-  zombie.blade_hit(collider.get_meta("part"),hit.position,direction,32.0*speed_scale,Vector3.ZERO,true,profile)
-  throw_hits += 1
  elif collider is RigidBody3D:
   collider.apply_impulse(direction*float(profile.push),hit.position-collider.global_position)
  projectile.global_position = hit.position-direction*0.16
@@ -1516,14 +1624,14 @@ func _explode_grenade(point: Vector3) -> void:
  blast_count += 1
  if is_instance_valid(audio): audio.play_at("blast",point,1.0,"blast",0.045)
  var radius := 4.5
- if is_instance_valid(zombie_arena): zombie_arena.blast(point,radius)
+ var actors := _inspectable_subjects()
  var affected := 0
- for john in subjects:
+ for john in actors:
   if john.clay_skin: john.clay_skin.begin_batch()
  var shard_impacts := _scatter_fragments(point)
  avatar.blast(point,100.0,player.velocity,radius)
  if avatar.knocked_down: _player_downed()
- for john in subjects:
+ for john in actors:
   if john.receive_blast(point,100.0,radius)>0.0: affected += 1
  for prop in props:
   if not is_instance_valid(prop): continue
@@ -1533,11 +1641,11 @@ func _explode_grenade(point: Vector3) -> void:
   var obstruction := PhysicsRayQueryParameters3D.create(point,prop.global_position,1)
   if not get_world_3d().direct_space_state.intersect_ray(obstruction).is_empty(): continue
   prop.apply_central_impulse((offset.normalized()+Vector3.UP*0.35)*prop.mass*(1-distance/radius)*7)
- for john in subjects:
+ for john in actors:
   if john.clay_skin: john.clay_skin.end_batch()
  var floor_query := PhysicsRayQueryParameters3D.create(point+Vector3.UP*0.10,point-Vector3.UP*0.65,1)
  combat_effects.explosion(point,get_world_3d().direct_space_state.intersect_ray(floor_query))
- _toast("Взрывная волна: %d John · попаданий осколков: %d" % [affected,shard_impacts])
+ _toast("Взрывная волна: %d целей · попаданий осколков: %d" % [affected,shard_impacts])
 
 func _reload() -> void:
  if JohnArsenal.mode(weapon_index)=="melee" and JohnArsenal.ITEMS[weapon_index].id!="throwing_knife": return
@@ -1559,12 +1667,6 @@ func _physics_process(dt: float) -> void:
  avatar.step(dt)
  if is_instance_valid(zombie_arena):
   zombie_arena.suspended = menu_open
-  for enemy in zombie_arena.enemies:
-   if not is_instance_valid(enemy) or enemy.dead: continue
-   for patch in fire_patches:
-    if is_instance_valid(patch) and patch.exposes(enemy.center()):
-     enemy.burn(32.0*dt)
-     break
  if not avatar.knocked_down: _player_prop_contacts()
  for john in subjects:
   john.step(dt)
@@ -1638,10 +1740,10 @@ func _physics_process(dt: float) -> void:
   if not aim_hit.is_empty() and aim_hit.collider.has_meta("john"):
    var john: JohnSubject = aim_hit.collider.get_meta("john")
    _select_subject(john)
-   aimed_label.text = "JOHN #%d  ·  %s\n%s\nTab — сканер" % [john.number,john.condition(),john.behavior]
+   aimed_label.text = "%s  ·  %s\n%s\nTab — сканер" % [john.display_name(),john.condition(),john.behavior]
   else:
    aimed_label.text = "%s\nF — взять" % aim_hit.collider.get_meta("display_name") if not aim_hit.is_empty() and aim_hit.collider.has_meta("sandbox_prop") else ""
- if not fire_touches.is_empty() and not menu_open:
+ if not fire_touches.is_empty() and not menu_open and not _physgun_equipped():
   _shoot()
  elif not mobile and not menu_open and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and JohnArsenal.ITEMS[weapon_index].automatic:
   _shoot()
@@ -1653,13 +1755,26 @@ func _process(dt: float) -> void:
  recoil = move_toward(recoil,0,dt*7)
  var item: Dictionary = JohnArsenal.ITEMS[weapon_index]
  fire_button.text = "УДАР" if JohnArsenal.mode(weapon_index)=="melee" else ("БРОСОК" if JohnArsenal.mode(weapon_index) in ["throw","grenade"] else "ОГОНЬ")
+ var physgun := _physgun_equipped()
+ var holding := is_instance_valid(held_body)
+ touch_ui.get_node("Reload").visible = not physgun
+ physgun_near_button.visible = physgun
+ physgun_far_button.visible = physgun
+ physgun_near_button.disabled = not holding
+ physgun_far_button.disabled = not holding
+ if physgun:
+  fire_button.text = "ОТПУСТИТЬ" if holding else "ПОДНЯТЬ"
+  aim_button.text = "ЗАКРЕПИТЬ" if holding else "ОСВОБОДИТЬ"
+ _update_physgun_beam()
  fire_button.modulate = Color(1.0,0.78,0.62) if not fire_touches.is_empty() else Color.WHITE
  avatar.weapon_tilt = recoil*float(item.recoil)*lerpf(1.0,0.70,aim_blend)
  avatar.weapon_roll = -0.4*sin((float(item.reload)-reload_time)/float(item.reload)*PI) if reload_time>0 else 0.0
  avatar.swing_blend = sin(clampf(melee_elapsed/melee_duration,0,1)*PI) if melee_elapsed>=0 else 0.0
  avatar.blade_phase = melee_elapsed/melee_duration if melee_elapsed>=0 else -1.0
  avatar.blade_stab = melee_stab
- if JohnArsenal.mode(weapon_index)=="melee":
+ if physgun:
+  touch_ui.get_node("Grab").text = "БРОСИТЬ"
+ elif JohnArsenal.mode(weapon_index)=="melee":
   aim_button.text = "УКОЛ"
   touch_ui.get_node("Grab").text = "МЕТНУТЬ НОЖ" if item.id=="throwing_knife" and not is_instance_valid(held_body) else "ВЗЯТЬ / ОТПУСТИТЬ"
  else:
@@ -1689,10 +1804,11 @@ func _process(dt: float) -> void:
    stored_ammo[weapon_index] = magazine
    weapon.rotation.z = 0
  ammo_label.text = "%s\n%s" % [item.name,("БЛИЖНИЙ БОЙ" if JohnArsenal.mode(weapon_index)=="melee" else ("ЗАРЯДКА" if reload_time>0 else "%02d / ∞" % magazine))]
+ if physgun: ammo_label.text = "%s\n%s" % [item.name,"ЗАХВАТ" if holding else "ГОТОВ"]
  if toast_time>0:
   toast_time -= dt
   if toast_time<=0:
-   status.text = "B — карта и предметы · F — взять · G — бросить · E — John · Tab — сканер"
+   status.text = _physgun_controls() if physgun else "B — карта и предметы · F — взять · G — бросить · E — John · Tab — сканер"
 
 func _toast(text: String, duration := 4.0) -> void:
  if is_instance_valid(status):
@@ -1741,6 +1857,7 @@ func _unhandled_input(event: InputEvent) -> void:
    KEY_8: _equip_weapon(7)
    KEY_9: _equip_weapon(8)
    KEY_0: _equip_weapon(9)
+   KEY_P: _equip_weapon(JohnArsenal.PHYSGUN_INDEX)
    KEY_Z: _cycle_scope()
    KEY_F: _toggle_grab()
    KEY_G: _throw_held()
@@ -1748,7 +1865,7 @@ func _unhandled_input(event: InputEvent) -> void:
    KEY_V: _toggle_player_view()
  if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and not mobile:
   if event.pressed and not menu_open: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-  if JohnArsenal.mode(weapon_index)=="melee":
+  if _physgun_equipped() or JohnArsenal.mode(weapon_index)=="melee":
    if event.pressed: _secondary_action()
   else: _set_aim(event.pressed)
  if menu_open:
@@ -1761,8 +1878,10 @@ func _unhandled_input(event: InputEvent) -> void:
   else:
    _shoot()
  elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-  if aim_requested and bool(JohnArsenal.ITEMS[weapon_index].get("scope",false)): _cycle_scope()
-  else: _equip_weapon(weapon_index+(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1))
+  var direction := 1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
+  if _physgun_equipped() and is_instance_valid(held_body): _change_physgun_distance(float(direction)*0.65)
+  elif aim_requested and bool(JohnArsenal.ITEMS[weapon_index].get("scope",false)): _cycle_scope()
+  else: _equip_weapon(weapon_index+direction)
 
 func _input(event: InputEvent) -> void:
  if not mobile or not is_instance_valid(avatar):
@@ -1784,6 +1903,15 @@ func _input(event: InputEvent) -> void:
    get_viewport().set_input_as_handled()
   elif aim_button.get_global_rect().has_point(event.position):
    _secondary_action()
+   get_viewport().set_input_as_handled()
+  elif _physgun_equipped() and physgun_near_button.get_global_rect().has_point(event.position):
+   _change_physgun_distance(-0.65)
+   get_viewport().set_input_as_handled()
+  elif _physgun_equipped() and physgun_far_button.get_global_rect().has_point(event.position):
+   _change_physgun_distance(0.65)
+   get_viewport().set_input_as_handled()
+  elif _physgun_equipped() and touch_ui.get_node("Grab").get_global_rect().has_point(event.position):
+   _throw_held()
    get_viewport().set_input_as_handled()
   elif fire_button.get_global_rect().has_point(event.position):
    fire_touches[event.index] = true
@@ -1891,7 +2019,10 @@ func _update_aim(dt: float) -> void:
  avatar.aim_eye = camera.global_transform
  if camera_third:
   avatar.aim_eye = player.global_transform*Transform3D(Basis(Vector3.RIGHT,look_pitch),Vector3(0,1.70-avatar.body.player_crouch*0.20,-0.18))
- if is_instance_valid(aim_button): aim_button.disabled = (menu_open or avatar.knocked_down or is_instance_valid(held_body) or reload_time>0) if JohnArsenal.mode(weapon_index)=="melee" else not _can_aim()
+ if is_instance_valid(aim_button):
+  if _physgun_equipped(): aim_button.disabled = menu_open or avatar.knocked_down
+  elif JohnArsenal.mode(weapon_index)=="melee": aim_button.disabled = menu_open or avatar.knocked_down or is_instance_valid(held_body) or reload_time>0
+  else: aim_button.disabled = not _can_aim()
  crosshair.visible = not menu_open and not avatar.knocked_down and aim_blend<0.8
  aim_dot.visible = not menu_open and not avatar.knocked_down and aim_blend>=0.8 and not scope_overlay.visible
  aimed_label.visible = not menu_open and not avatar.knocked_down and aim_blend<0.5
@@ -1987,7 +2118,7 @@ func _new_arsenal_smoke() -> void:
   push_error("NEW ARSENAL FAILED: "+", ".join(failures))
   get_tree().quit(1)
   return
- print("NEW ARSENAL PASS: ten packed models, five new sounds, 4x/8x scope, closed grip, slash/thrust, throwing knife, surface spill, gradual burning, ashes, restore and cleanup")
+ print("NEW ARSENAL PASS: all packed models, five new sounds, 4x/8x scope, closed grip, slash/thrust, throwing knife, surface spill, gradual burning, ashes, restore and cleanup")
  get_tree().quit()
 
 func _arsenal_smoke() -> void:

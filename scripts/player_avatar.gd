@@ -93,7 +93,7 @@ func set_view(third: bool) -> void:
 
 func equip(kind: String) -> void:
  blade_active = kind in ["machete","scalpel","kitchen_knife","throwing_knife"]
- body.player_support_reach = 0.28 if kind=="sniper" else (0.23 if kind in ["ak44","shotgun"] else 0.025)
+ body.player_support_reach = 0.28 if kind=="sniper" else (0.23 if kind in ["ak44","shotgun"] else (0.15 if kind=="physgun" else 0.025))
  if is_instance_valid(carried_weapon):
   carried_weapon.get_parent().remove_child(carried_weapon)
   carried_weapon.queue_free()

@@ -1,6 +1,8 @@
 class_name JohnFragmentation
 extends RefCounted
 
+const Zombie = preload("res://scripts/zombie.gd")
+
 # Stylized gameplay sampling, not a real grenade's fragment count or ballistics.
 # Every sample is a ray: walls and physical objects stop it before a character.
 static func scatter(game: Node3D,origin: Vector3) -> int:
@@ -10,7 +12,7 @@ static func scatter(game: Node3D,origin: Vector3) -> int:
   var r := sqrt(1-y*y)
   var angle := float(i)*2.399963
   directions.append(Vector3(cos(angle)*r,y,sin(angle)*r))
- var actors: Array = game.subjects.duplicate()
+ var actors: Array = game._inspectable_subjects()
  actors.append(game.avatar.body)
  # Add body-sized coverage samples. They still use the same obstructed ray cast.
  for actor: JohnSubject in actors:
@@ -32,7 +34,7 @@ static func trace(game: Node3D,origin: Vector3,direction: Vector3) -> bool:
  if direction.is_zero_approx(): return false
  var end := origin+direction*6.0
  for attempt in 18:
-  var query := PhysicsRayQueryParameters3D.create(origin,end,55)
+  var query := PhysicsRayQueryParameters3D.create(origin,end,23 | Zombie.DAMAGE_LAYERS)
   query.exclude = excluded
   var hit := game.get_world_3d().direct_space_state.intersect_ray(query)
   if hit.is_empty(): return false

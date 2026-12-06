@@ -15,7 +15,7 @@ var skipped_surfaces: Array[RID] = []
 func _ready() -> void:
  mass = 0.18 if kind=="throwing_knife" else 0.40
  collision_layer = 8
- collision_mask = 19 | Zombie.HITBOX_LAYER
+ collision_mask = 19 | Zombie.DAMAGE_LAYERS
  continuous_cd = true
  contact_monitor = true
  max_contacts_reported = 3
@@ -45,7 +45,7 @@ func _physics_process(dt: float) -> void:
  flight_velocity = linear_velocity if linear_velocity.length()>0.2 else flight_velocity
  if kind=="throwing_knife": _face_velocity()
  if previous_position.distance_squared_to(global_position)>0.000001:
-  var query := PhysicsRayQueryParameters3D.create(previous_position,global_position,19 | Zombie.HITBOX_LAYER)
+  var query := PhysicsRayQueryParameters3D.create(previous_position,global_position,19 | Zombie.DAMAGE_LAYERS)
   var excluded: Array[RID] = [get_rid(),owner_rid]
   excluded.append_array(skipped_surfaces)
   query.exclude = excluded

@@ -146,9 +146,11 @@ func _upload() -> void:
   else: mesh.surface_set_material(i,source_mesh.surface_get_material(i))
  mesh_node.mesh = mesh
 
+var base_color := CLAY
+
 func set_burn_tint(amount: float) -> void:
  burn_tint = clampf(amount,0,1)
- clay_material.albedo_color = CLAY.lerp(Color("211d19"),burn_tint)
+ clay_material.albedo_color = base_color.lerp(Color("211d19"),burn_tint)
 
 func bone_transforms(interpolated := false) -> Array[Transform3D]:
  var transforms: Array[Transform3D] = []
@@ -338,6 +340,12 @@ func slash(part: String,entry: Vector3,direction: Vector3,damage: float,stroke_w
  return hit
 
 func paint_blast(hit: Dictionary,damage: float,radius: float,tint := Color("42372e")) -> void:
+ if _paint_surface(hit,damage,radius,tint): blast_patches += 1
+
+func paint_impact(hit: Dictionary,damage: float) -> void:
+ _paint_surface(hit,damage,lerpf(0.055,0.12,clampf(damage/82.0,0,1)),Color("654058"))
+
+func _paint_surface(hit: Dictionary,damage: float,radius: float,tint: Color) -> bool:
  var vertices: PackedVector3Array = arrays[0][Mesh.ARRAY_VERTEX]
  var colors: PackedColorArray = arrays[0][Mesh.ARRAY_COLOR]
  var normals: PackedVector3Array = arrays[0][Mesh.ARRAY_NORMAL]
@@ -359,8 +367,8 @@ func paint_blast(hit: Dictionary,damage: float,radius: float,tint := Color("4237
      changed += 1
  if changed>0:
   arrays[0][Mesh.ARRAY_COLOR] = colors
-  blast_patches += 1
   _upload()
+ return changed>0
 
 func face_trauma(_jaw_damage: float,eyes: Dictionary,redness: float) -> void:
  var signature := Vector3(redness,eyes.l,eyes.r)

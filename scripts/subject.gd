@@ -4,6 +4,7 @@ extends Node3D
 signal sound_event(kind: String,point: Vector3,strength: float)
 signal drip_event(point: Vector3,amount: float)
 signal condition_changed
+signal ragdoll_started
 signal blood_event(point: Vector3, direction: Vector3, amount: float)
 
 const Gait = preload("res://scripts/john_gait_samples.gd")
@@ -156,13 +157,10 @@ var burning: JohnBurnState
 
 func _ready() -> void:
  spawn_transform = global_transform
- if not is_player and not is_zombie_body: segments = segmented_specs()
+ if not is_player: segments = segmented_specs()
  _make_body()
  _make_skin()
- if is_zombie_body:
-  _sync_skin(false)
-  return
- add_to_group("john_subjects")
+ if not is_zombie_body: add_to_group("john_subjects")
  if not is_player:
   clay_skin = JohnClaySkin.new()
   clay_skin.setup(self)
@@ -250,7 +248,7 @@ func _make_body() -> void:
   body.continuous_cd = true
   body.can_sleep = false
   body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
-  if not is_zombie_body: body.set_meta("john",self)
+  body.set_meta("john",self)
   body.set_meta("part",key)
   add_child(body)
   body.top_level = true
@@ -273,7 +271,6 @@ func _make_body() -> void:
   if spec.parent == "":
    continue
   joints[key] = JohnJoints.create(self,key,bodies,global_transform,spec)
- if is_zombie_body: return
  for key in ORGAN_SPECS:
   var spec: Dictionary = ORGAN_SPECS[key]
   var organ := Node3D.new()
@@ -291,7 +288,7 @@ func _make_body() -> void:
   bone.visible = false
   bone_nodes.append(bone)
   bone_displays[key] = bone
- name_label = JohnArt.text(self,"JOHN #"+str(number),Vector3(0,2.06,0),35,Color("74dbc6"))
+ name_label = JohnArt.text(self,display_name(),Vector3(0,2.06,0),35,Color("74dbc6"))
  name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
  name_label.no_depth_test = false
 
@@ -314,6 +311,7 @@ func reset_condition() -> void:
   box.position = segments[key].get("offset",Vector3.ZERO)
   if joints.has(key) and joints[key].node_b.is_empty(): joints[key].node_b = joints[key].get_path_to(body)
   body.freeze = false
+  if body.has_meta("physgun_frozen"): body.remove_meta("physgun_frozen")
   body.collision_layer = 0 if is_player else 2
   body.collision_mask = 0 if is_player else 19
   body.linear_velocity = Vector3.ZERO
@@ -668,9 +666,10 @@ func _embed_bullet(body: RigidBody3D,entry: Vector3,direction: Vector3,depth: fl
  tween.tween_property(bullet,"position",body.to_local(entry+direction*depth+inward*0.013),0.065)
  if embedded_bullets.size()>40: embedded_bullets.pop_front().queue_free()
 
-func receive_collision(part: String,speed: float,_point: Vector3) -> void:
+func receive_collision(part: String,speed: float,point: Vector3) -> void:
  if elapsed<0.4 or elapsed-last_impact_time<0.22 or speed<4.5: return
- sound_event.emit("body_impact",_point,clampf(speed/10,0.3,1.5))
+ if clay_skin and clay_skin.breakage.disconnected.has(part): return
+ sound_event.emit("body_impact",point,clampf(speed/10,0.3,1.5))
  last_impact_time = elapsed
  impacts_received += 1
  impact_severity = maxf(impact_severity,speed)
@@ -691,6 +690,12 @@ func receive_collision(part: String,speed: float,_point: Vector3) -> void:
   injure_organ("lung_l",damage*0.20)
   injure_organ("lung_r",damage*0.20)
  if damage>18: enable_ragdoll()
+ if clay_skin and damage>=8:
+  var center: Vector3 = bodies[part].global_transform*segments[part].get("offset",Vector3.ZERO)
+  var outward := (point-center).normalized()
+  if not outward.is_zero_approx():
+   var surface := clay_skin.surface_hit(part,center+outward*0.19,-outward)
+   if not surface.is_empty(): clay_skin.paint_impact(surface,damage)
  _log(region_name(part)+": удар при падении / столкновении (%.1f м/с)" % speed)
  _update_scan_colors()
  condition_changed.emit()
@@ -780,7 +785,6 @@ func receive_blast(origin: Vector3,damage: float,radius := 0.0) -> float:
    strongest = intensity
    closest_part = key
   var incoming := offset.normalized()
-  body.apply_central_impulse((incoming+Vector3.UP*0.16)*body.mass*intensity*0.026)
   limb_health[key] = maxf(0,float(limb_health[key])-intensity*0.65)
   if intensity>50: _damage_bone(key,(intensity-50.0)*0.62)
   if clay_skin and intensity>=9 and key in ["head","chest","torso","pelvis","thigh_l","thigh_r","arm_l","arm_r"]:
@@ -811,6 +815,10 @@ func receive_blast(origin: Vector3,damage: float,radius := 0.0) -> float:
  flinch_time = 0.18
  walk_speed = 0
  if reaction>=23 or strongest>=58 or trauma.support<=45: enable_ragdoll()
+ for key in exposure:
+  var body: RigidBody3D = bodies[key]
+  var toward := (body.global_position-origin).normalized()
+  body.apply_central_impulse((toward+Vector3.UP*0.16)*body.mass*float(exposure[key])*0.026)
  sound_event.emit("blast_hurt",bodies[closest_part].global_position,clampf(severity/55,0.25,1.0))
  _log("Взрывная волна %.0f%% · открытых зон %d · %s" % [severity,exposure.size(),region_name(closest_part)])
  _update_scan_colors()
@@ -833,6 +841,7 @@ func step(dt: float) -> void:
  trauma.step(dt)
 
  if dead:
+  _update_status_label()
   pulse = 0
   oxygen = move_toward(oxygen,0,dt*9)
   blood = maxf(0,blood-total_bleeding*dt*0.15)
@@ -860,9 +869,16 @@ func step(dt: float) -> void:
    _log("Потеря сознания / опоры")
  if not ragdoll and (trauma.support<=45 or trunk_health()<=35 or unconscious or dead or organ_health.spine<10 or limb_motor("shin_l")<0.3 or limb_motor("shin_r")<0.3):
   enable_ragdoll()
- name_label.text = "JOHN #%d%s" % [number," · OFFLINE" if dead else (" · CRITICAL" if condition() == "Критическое" else "")]
- name_label.modulate = Color("ee9983") if dead or unconscious else Color("74dbc6")
+ _update_status_label()
  _update_behavior(dt)
+
+func display_name() -> String:
+ return "%s #%d" % ["ZOMBIE" if is_zombie_body else "JOHN",number]
+
+func _update_status_label() -> void:
+ var critical := condition()=="Критическое" or (is_zombie_body and unconscious)
+ name_label.text = display_name()+(" · OFFLINE" if dead else (" · CRITICAL" if critical else ""))
+ name_label.modulate = Color("ee9983") if dead or critical else Color("74dbc6")
 
 func _update_behavior(dt: float) -> void:
  name_label.global_position = bodies.head.global_position+Vector3.UP*0.38
@@ -895,6 +911,7 @@ func _update_behavior(dt: float) -> void:
    _struggle(dt)
   else: behavior = "Лежит; движения ослаблены" if (shots_received+fragment_hits+blast_hits+cut_hits+int(heat_damage))>0 else "Лежит; потерял равновесие"
   return
+ if is_zombie_body: return # The arena owns the standing animation.
  var lean := 0.0
  if flinch_time>0:
   behavior = "Вздрагивает и отшатывается"
@@ -1240,6 +1257,7 @@ func enable_ragdoll() -> void:
  if ragdoll:
   return
  ragdoll = true
+ ragdoll_started.emit()
  # Keep the current physical pose and velocities when balance is lost.
  bodies.torso.apply_central_impulse(Vector3(0,0,-0.4))
 

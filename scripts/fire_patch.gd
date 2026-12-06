@@ -185,7 +185,7 @@ func _physics_process(dt: float) -> void:
   game.audio.play_at("fire",global_position,minf(remaining,1)*0.55,"fire_%d" % get_instance_id(),0.85)
  if tick_clock>0: return
  tick_clock = 0.4
- for john: JohnSubject in game.subjects:
+ for john: JohnSubject in game._inspectable_subjects():
   var point: Vector3 = john.bodies.pelvis.global_position
   if exposes(point): john.receive_heat("pelvis",point,3.6)
  if not game.avatar.body.dead and exposes(game.player.global_position+Vector3.UP*0.7):

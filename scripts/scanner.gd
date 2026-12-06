@@ -222,7 +222,7 @@ static func button(text: String, action: Callable) -> Button:
 func set_subjects(subjects: Array, current: JohnSubject) -> void:
  picker.clear()
  for john in subjects:
-  picker.add_item("Игрок · Ты" if john.is_player else "John #%d" % john.number)
+  picker.add_item("Игрок · Ты" if john.is_player else john.display_name())
   if john == current:
    picker.select(picker.item_count-1)
  bind_subject(current)
@@ -230,7 +230,8 @@ func set_subjects(subjects: Array, current: JohnSubject) -> void:
 func bind_subject(john: JohnSubject) -> void:
  subject = john
  if is_instance_valid(john):
-  subject_title.text = "СОСТОЯНИЕ ИГРОКА" if john.is_player else "СОСТОЯНИЕ JOHN"
+  subject_title.text = "СОСТОЯНИЕ ИГРОКА" if john.is_player else "СОСТОЯНИЕ "+john.display_name()
+  restore_button.disabled = john.is_zombie_body
   restore_button.text = "Восстановить игрока" if john.is_player else "Восстановить John"
  diagram.subject = john
  internal_view.subject = john

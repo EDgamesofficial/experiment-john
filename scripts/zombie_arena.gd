@@ -1,5 +1,7 @@
 extends Node3D
 
+signal enemy_spawned(subject: JohnSubject)
+
 const Zombie = preload("res://scripts/zombie.gd")
 const WAVES := 5
 const GATES := [Vector3(-13,0,-15),Vector3(0,0,-17),Vector3(13,0,-15),Vector3(-14,0,7),Vector3(14,0,7)]
@@ -16,6 +18,7 @@ var avatar: JohnPlayerAvatar
 var wave := 0
 var countdown := 4.0
 var gate_cursor := 0
+var next_number := 1
 var won := false
 var suspended := false
 
@@ -120,18 +123,24 @@ func _physics_process(delta: float) -> void:
  wave += 1
  countdown = 4.0
  for i in range(wave+1):
-  var enemy := Zombie.new()
-  enemy.arena = self
-  enemy.target = target
-  enemy.avatar = avatar
-  enemy.runner = wave>=2 and (i+wave)%3!=0
-  enemy.health += (wave-1)*4.0
   var gate: Vector3 = GATES[gate_cursor%GATES.size()]
   gate_cursor += 1
-  enemy.position = gate+Vector3(0.85*float(i/GATES.size()),0.02,0)
-  add_child(enemy)
-  enemies.append(enemy)
-  enemy.tree_exiting.connect(func(): enemies.erase(enemy))
+  spawn_enemy(gate+Vector3(0.85*float(i/GATES.size()),0.02,0),wave>=2 and (i+wave)%3!=0)
+
+func spawn_enemy(point: Vector3,runner: bool) -> Zombie:
+ var enemy := Zombie.new()
+ enemy.arena = self
+ enemy.target = target
+ enemy.avatar = avatar
+ enemy.runner = runner
+ enemy.number = next_number
+ next_number += 1
+ enemy.position = point
+ add_child(enemy)
+ enemies.append(enemy)
+ enemy.tree_exiting.connect(func(): enemies.erase(enemy))
+ enemy_spawned.emit(enemy.john_body)
+ return enemy
 
 func status() -> String:
  if won: return "АРЕНА ЗАЧИЩЕНА · H — сыграть снова"
@@ -139,11 +148,3 @@ func status() -> String:
  var alive := active_count()
  if alive==0: return "ВОЛНА %d/%d ЧЕРЕЗ %d" % [mini(wave+1,WAVES),WAVES,ceili(countdown)]
  return "ВОЛНА %d/%d   ·   ЗОМБИ %d" % [wave,WAVES,alive]
-
-func blast(point: Vector3,radius: float) -> void:
- for enemy in enemies:
-  if not is_instance_valid(enemy) or enemy.dead: continue
-  var hit_point := enemy.center()
-  var distance := point.distance_to(hit_point)
-  if distance<radius and clear_line(point,hit_point):
-   enemy.blast_hit(point,125.0*pow(1.0-distance/radius,1.35))
