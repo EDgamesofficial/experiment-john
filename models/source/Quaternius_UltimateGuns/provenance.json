@@ -1,0 +1,29 @@
+{
+  "author": "Quaternius",
+  "pack": "Ultimate Guns Pack",
+  "license": "CC0-1.0",
+  "page": "https://quaternius.com/packs/ultimategun.html",
+  "author_download_folder": "https://drive.google.com/drive/folders/12V-mHNB6bnW2WzgpJfRBQd-TG4pOO3yx",
+  "files": {
+    "Pistol_1.blend": {
+      "source_url": "https://drive.usercontent.google.com/download?id=1uNges1FjC5ezIja_9mGDPD_0miDtXRh_&export=download&confirm=t",
+      "bytes": 573992,
+      "sha256": "1b3932f219113677e712a05c20162e0f4e9ba92bd8adc53a04ab032820663968"
+    },
+    "AssaultRifle2_1.blend": {
+      "source_url": "https://drive.usercontent.google.com/download?id=1rK8s_qjUk0ovltVKijcxUe3KtL6rcxCc&export=download&confirm=t",
+      "bytes": 672240,
+      "sha256": "8d6c8750932573f28a17b49cfcb990a230e29725d593593b261a80199b31dd67"
+    },
+    "Shotgun_1.blend": {
+      "source_url": "https://drive.usercontent.google.com/download?id=1727ij1mrTob74WfsR0K5r9YIEDt2Rxni&export=download&confirm=t",
+      "bytes": 571188,
+      "sha256": "442eda63e8f2529f6879df711d7949e181a86c39613434cacd86a456bddb4801"
+    },
+    "License.txt": {
+      "source_url": "https://drive.usercontent.google.com/download?id=13L56XcV3IlLxMUqoDyqvcYVEfe0y_sie&export=download&confirm=t",
+      "bytes": 364,
+      "sha256": "83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c"
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "sniper": {
+    "meshes": 1,
+    "vertices": 2594,
+    "source": "models\\source\\ArsenalUpdate\\sniper.glb",
+    "normalization": "grip origin, Godot -Z forward; source colors retained, scalpel metalness reduced for mobile readability; textures <=1024"
+  },
+  "machete": {
+    "meshes": 1,
+    "vertices": 424,
+    "source": "models\\source\\ArsenalUpdate\\machete.glb",
+    "normalization": "grip origin, Godot -Z forward; source colors retained, scalpel metalness reduced for mobile readability; textures <=1024"
+  },
+  "scalpel": {
+    "meshes": 2,
+    "vertices": 354,
+    "source": "models\\source\\ArsenalUpdate\\scalpel-set.glb",
+    "normalization": "grip origin, Godot -Z forward; source colors retained, scalpel metalness reduced for mobile readability; textures <=1024"
+  },
+  "kitchen_knife": {
+    "meshes": 1,
+    "vertices": 383,
+    "source": "models\\source\\ArsenalUpdate\\kitchen_knife.glb",
+    "normalization": "grip origin, Godot -Z forward; source colors retained, scalpel metalness reduced for mobile readability; textures <=1024"
+  },
+  "molotov": {
+    "meshes": 1,
+    "vertices": 607,
+    "source": "models\\source\\ArsenalUpdate\\molotov.glb",
+    "normalization": "grip origin, Godot -Z forward; source colors retained, scalpel metalness reduced for mobile readability; textures <=1024"
+  },
+  "throwing_knife": {
+    "meshes": 1,
+    "vertices": 553,
+    "source": "models\\source\\ArsenalUpdate\\throwing_knife.glb",
+    "normalization": "grip origin, Godot -Z forward; source colors retained, scalpel metalness reduced for mobile readability; textures <=1024"
+  }
+}

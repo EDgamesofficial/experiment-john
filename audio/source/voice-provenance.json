@@ -1,0 +1,29 @@
+{
+  "author": "thebardofblasphemy",
+  "page": "https://opengameart.org/content/grunts-male-death-and-pain",
+  "url": "https://opengameart.org/sites/default/files/death%20pain%20grunts.wav",
+  "license": "CC0-1.0",
+  "sha256": "3f00fba827f20ff9ccea1bc07d2c21ab8d3a36e81b48a6005cf8459f02779586",
+  "cuts": [
+    {
+      "start_s": 0.46,
+      "end_s": 1.8599773242630386
+    },
+    {
+      "start_s": 3.92,
+      "end_s": 5.319977324263038
+    },
+    {
+      "start_s": 6.9,
+      "end_s": 7.38
+    },
+    {
+      "start_s": 8.32,
+      "end_s": 9.1
+    },
+    {
+      "start_s": 10.08,
+      "end_s": 11.47997732426304
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "brain": {
+    "meshes": 1,
+    "vertices": 27372
+  },
+  "heart": {
+    "meshes": 3,
+    "vertices": 1672
+  },
+  "lung": {
+    "meshes": 2,
+    "vertices": 1144
+  },
+  "liver": {
+    "meshes": 2,
+    "vertices": 838
+  },
+  "stomach": {
+    "meshes": 1,
+    "vertices": 1148
+  },
+  "kidney": {
+    "meshes": 2,
+    "vertices": 1092
+  },
+  "bowel": {
+    "meshes": 1,
+    "vertices": 11202
+  },
+  "spine": {
+    "meshes": 1,
+    "vertices": 7632
+  },
+  "spleen": {
+    "meshes": 2,
+    "vertices": 524
+  },
+  "bladder": {
+    "meshes": 1,
+    "vertices": 644
+  },
+  "bone_head": {
+    "meshes": 1,
+    "vertices": 5860
+  },
+  "bone_torso": {
+    "meshes": 1,
+    "vertices": 5590
+  },
+  "bone_pelvis": {
+    "meshes": 1,
+    "vertices": 1430
+  },
+  "bone_arm": {
+    "meshes": 1,
+    "vertices": 1466
+  },
+  "bone_forearm": {
+    "meshes": 1,
+    "vertices": 2932
+  },
+  "bone_hand": {
+    "meshes": 1,
+    "vertices": 7330
+  },
+  "bone_thigh": {
+    "meshes": 1,
+    "vertices": 1466
+  },
+  "bone_shin": {
+    "meshes": 1,
+    "vertices": 2932
+  },
+  "bone_foot": {
+    "meshes": 1,
+    "vertices": 1364
+  }
+}

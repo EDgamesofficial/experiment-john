@@ -1,0 +1,32 @@
+{
+  "sniper": {
+    "author": "Experiment John project",
+    "method": "Original deterministic procedural sound synthesis",
+    "file": "sniper_0.wav",
+    "sha256": "b862b0e9ad308c756785ab41413b09aedcacdacddf6d8806b59b76cfff42e65f"
+  },
+  "blade_swing": {
+    "author": "Experiment John project",
+    "method": "Original deterministic procedural sound synthesis",
+    "file": "blade_swing_0.wav",
+    "sha256": "24433909386d8f09b011aff0cd21c2b1c2352881fe5f2cb1edc80415e8604cf2"
+  },
+  "blade_hit": {
+    "author": "Experiment John project",
+    "method": "Original deterministic procedural sound synthesis",
+    "file": "blade_hit_0.wav",
+    "sha256": "013f493617149650cfaf9ec4f14e2e77ebecc496925161c187283168fe7c781b"
+  },
+  "bottle_break": {
+    "author": "Experiment John project",
+    "method": "Original deterministic procedural sound synthesis",
+    "file": "bottle_break_0.wav",
+    "sha256": "18dc33ba20e3b4062ce5e08da7910a4c6c99fa381bb16e2fc3abef05558ec33c"
+  },
+  "fire": {
+    "author": "Experiment John project",
+    "method": "Original deterministic procedural sound synthesis",
+    "file": "fire_0.wav",
+    "sha256": "21dd500fa07d67f81df30e2d24b3f30e6a495520eafb5dc9ee9b4747bd802157"
+  }
+}
